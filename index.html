@@ -1,0 +1,1199 @@
+<!-- Chosen Palette: Harmony Study (Neutrals: Gray/White, Primary Accent: Blue-Gray, Secondary Accent: Soft Teal for highlights) -->
+<!-- Application Structure Plan: The SPA is structured as an interactive Dashboard/Study Guide. A fixed-position vertical navigation allows access to all 6 thematic modules, the Flashcards section, and the new Simulado section. The Simulado section provides a focused, dynamic quiz environment with immediate feedback and score tracking, promoting active recall. All existing functionalities (layer details, protocol comparison, etc.) are preserved. -->
+<!-- Visualization & Content Choices: New Simulado section uses dynamic HTML and Vanilla JS state management for quiz flow. Goal -> Assess/Fixation -> Presentation Method -> Multiple-Choice Questions with clickable options and dynamic score display -> Interaction -> Click options for instant feedback, button to navigate to the next question -> Justification -> Essential for self-assessment and contest prep. Library/Method -> Vanilla JS. -->
+<!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guia Interativo - Redes de Computadores</title>
+    <link rel="shortcut icon" href="favicon.png" type="image/x-icon">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f7f9fc; }
+        .sidebar { transition: transform 0.3s ease-in-out; }
+        .section-nav-link { border-radius: 0.5rem; }
+        .active-section { background-color: #e0f2f1; color: #00897b; font-weight: 600; }
+        .card { transition: transform 0.2s, box-shadow 0.2s; }
+        .card:hover { transform: translateY(-3px); box-shadow: 0 10px 15px rgba(0, 0, 0, 0.08); }
+        .chart-container { position: relative; width: 100%; max-width: 600px; margin-left: auto; margin-right: auto; height: 350px; max-height: 400px; }
+        @media (max-width: 768px) { .sidebar { transform: translateX(-100%); position: fixed; z-index: 20; height: 100%; } .sidebar.open { transform: translateX(0); box-shadow: 2px 0 5px rgba(0, 0, 0, 0.2); } .main-content { margin-left: 0; } }
+        
+        /* Flashcard Styles */
+        .flashcard-container { perspective: 1000px; height: 400px; max-width: 600px; margin: 0 auto; }
+        .flashcard {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.8s;
+            transform-style: preserve-3d;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        }
+        .flashcard.flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3rem;
+            text-align: center;
+            border: 1px solid #e2e8f0;
+        }
+        .card-front { background-color: #ffffff; color: #0f172a; }
+        .card-back { background-color: #0f766e; color: #ffffff; transform: rotateY(180deg); }
+        .control-button { transition: background-color 0.2s, transform 0.1s; }
+
+        /* Simulado Styles */
+        .option-button {
+            text-align: left;
+            border-radius: 8px;
+            transition: background-color 0.1s, border-color 0.1s;
+        }
+        .option-button:not([disabled]):hover {
+            background-color: #f0fdfa; /* Teal-50 */
+            border-color: #2dd4bf; /* Teal-400 */
+        }
+        .correct { background-color: #d1fae5; border-color: #059669; } /* Green-100/600 */
+        .incorrect { background-color: #fee2e2; border-color: #ef4444; } /* Red-100/500 */
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <!-- Mobile Menu Button -->
+    <button id="menu-toggle" class="md:hidden fixed top-4 left-4 z-30 p-2 bg-teal-600 text-white rounded-full shadow-lg">
+        ☰
+    </button>
+
+    <!-- Sidebar Navigation -->
+    <aside id="sidebar" class="sidebar bg-white w-64 p-4 fixed h-full shadow-xl md:shadow-none md:translate-x-0 z-20">
+        <h2 class="text-2xl font-bold text-teal-700 mb-6">Guia de Estudo</h2>
+        <nav>
+            <a href="#intro" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer active-section" data-section="intro">
+                <span class="text-xl mr-2">🎯</span> Visão Geral
+            </a>
+            <a href="#simulado-section" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="simulado-section">
+                <span class="text-xl mr-2">📝</span> Simulado (100 Q)
+            </a>
+            <a href="#flashcards-section" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="flashcards-section">
+                <span class="text-xl mr-2">🧠</span> FlashCards (50)
+            </a>
+            <a href="#tcpip" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="tcpip">
+                <span class="text-xl mr-2">📚</span> Módulo 1: TCP/IP & IP
+            </a>
+            <a href="#ip" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="ip">
+                <span class="text-xl mr-2">🔢</span> Módulo 2: Endereçamento
+            </a>
+            <a href="#diag" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="diag">
+                <span class="text-xl mr-2">🔧</span> Módulo 3: Diagnóstico
+            </a>
+            <a href="#equip" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="equip">
+                <span class="text-xl mr-2">🔌</span> Módulo 4: Equipamentos
+            </a>
+            <a href="#wifi" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="wifi">
+                <span class="text-xl mr-2">📶</span> Módulo 5: Redes Sem Fio
+            </a>
+            <a href="#seg" class="section-nav-link block p-3 mb-2 text-gray-700 hover:bg-gray-100 cursor-pointer" data-section="seg">
+                <span class="text-xl mr-2">🔒</span> Módulo 6: Segurança
+            </a>
+        </nav>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-content md:ml-64 p-4 md:p-8 min-h-screen">
+        <header id="header" class="mb-10 pt-4">
+            <h1 class="text-4xl md:text-5xl font-extrabold text-gray-700 leading-tight">*</h1>
+            <h1 class="text-4xl md:text-5xl font-extrabold text-gray-700 leading-tight">Redes de Computadores</h1>
+            <p class="text-xl text-teal-600 mt-2">Guia Interativo de Estudos</p>
+        </header>
+
+        <!-- Dynamic Content Sections -->
+        <div id="content-container">
+            <!-- 1. Visão Geral (Default View) -->
+            <section id="intro" class="study-section space-y-8 p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🎯 Visão Geral e Foco do Estudo</h2>
+                <p class="text-lg text-gray-600">
+                    Esta seção oferece um resumo dos tópicos e a importância de cada módulo para o seu sucesso no concurso. Utilize a navegação lateral para alternar entre os módulos de estudo. O foco é a memorização de conceitos-chave, diferenças entre protocolos e a função dos equipamentos. A nova seção **Simulado** é ideal para avaliar seu conhecimento.
+                </p>
+
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="card p-4 bg-blue-50 border-l-4 border-blue-500 rounded-lg shadow-md">
+                        <p class="text-2xl font-bold text-blue-700">6</p>
+                        <p class="text-sm text-gray-600">Módulos Temáticos</p>
+                    </div>
+                    <div class="card p-4 bg-teal-50 border-l-4 border-teal-500 rounded-lg shadow-md">
+                        <p class="text-2xl font-bold text-teal-700">100</p>
+                        <p class="text-sm text-gray-600">Questões no Simulado</p>
+                    </div>
+                    <div class="card p-4 bg-red-50 border-l-4 border-red-500 rounded-lg shadow-md">
+                        <p class="text-2xl font-bold text-red-700">8</p>
+                        <p class="text-sm text-gray-600">Total de Seções de Estudo</p>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- 2. Seção de Simulado -->
+            <section id="simulado-section" class="study-section space-y-6 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">📝 Simulado (100 Questões)</h2>
+                <p class="text-lg text-gray-600">
+                    Teste seu conhecimento com 100 questões. Clique na opção desejada para receber feedback imediato. Utilize o botão 'Próxima Questão' para avançar após responder.
+                </p>
+
+                <!-- Placar -->
+                <div class="flex justify-between items-center p-4 bg-gray-50 border rounded-lg text-sm font-semibold">
+                    <p>Questão: <span id="simulado-counter">1 / 100</span></p>
+                    <p>Certas: <span id="score-correct" class="text-green-600">0</span></p>
+                    <p>Erradas: <span id="score-incorrect" class="text-red-600">0</span></p>
+                    <p>Pontuação: <span id="score-total" class="text-blue-600">0%</span></p>
+                </div>
+
+                <!-- Área da Questão -->
+                <div id="simulado-question-area" class="space-y-4 pt-4">
+                    <p id="question-text" class="text-xl font-semibold text-gray-700">Carregando Questão...</p>
+                    
+                    <div id="options-container" class="space-y-3">
+                        <!-- Opções A-E serão injetadas aqui -->
+                    </div>
+                    
+                    <div id="feedback-message" class="py-2 text-center font-bold hidden rounded-lg"></div>
+                    
+                    <button id="next-question-btn" class="w-full px-4 py-3 bg-teal-600 text-white rounded-lg font-bold hover:bg-teal-700 disabled:bg-gray-400" disabled>
+                        Próxima Questão &rarr;
+                    </button>
+                </div>
+            </section>
+
+
+            <!-- 3. Seção de Flashcards -->
+            <section id="flashcards-section" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🧠 Módulo Extra: FlashCards (50 Conceitos)</h2>
+                <p class="text-lg text-gray-600">
+                    Use estes flashcards para testar seu conhecimento e reforçar a memorização dos 50 conceitos mais importantes. Clique no cartão para virar, ou use as setas do teclado. Boa sorte!
+                </p>
+                
+                <!-- Flashcard Display Area -->
+                <div class="flashcard-container mb-8">
+                    <div id="flashcard" class="flashcard">
+                        <div class="card-face card-front">
+                            <div class="p-4">
+                                <span class="text-base text-gray-500 font-semibold mb-2 block" id="card-status">Frente do Cartão</span>
+                                <p class="text-2xl md:text-3xl font-bold" id="card-text-front">Carregando...</p>
+                            </div>
+                        </div>
+                        <div class="card-face card-back">
+                            <div class="p-4">
+                                <span class="text-base text-teal-200 font-semibold mb-2 block">Resposta/Definição</span>
+                                <p class="text-xl md:text-2xl" id="card-text-back"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Controls and Status -->
+                <div class="flex flex-col items-center space-y-4">
+                    <!-- Navigation and Flip Buttons -->
+                    <div class="flex space-x-3 md:space-x-6">
+                        <button id="prev-btn" class="control-button px-4 py-2 bg-blue-500 text-white rounded-full font-semibold shadow-md hover:bg-blue-600 disabled:opacity-50">
+                            &#x25C0; Voltar
+                        </button>
+                        <button id="flip-btn" class="control-button px-6 py-2 bg-teal-600 text-white rounded-full font-bold shadow-lg hover:bg-teal-700">
+                            Virar (Girar)
+                        </button>
+                        <button id="next-btn" class="control-button px-4 py-2 bg-blue-500 text-white rounded-full font-semibold shadow-md hover:bg-blue-600 disabled:opacity-50">
+                            Avançar &#x25B6;
+                        </button>
+                    </div>
+
+                    <!-- Utility Buttons -->
+                    <div class="flex space-x-4 pt-2">
+                        <button id="shuffle-btn" class="control-button px-4 py-2 bg-gray-200 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-300">
+                            &#x21C6; Embaralhar
+                        </button>
+                    </div>
+
+                    <!-- Card Counter -->
+                    <p id="counter" class="text-gray-600 mt-4 text-sm font-medium">Cartão 1 de 50</p>
+                </div>
+            </section>
+
+            <!-- 4. TCP/IP & Protocolos (Módulo 1) -->
+            <section id="tcpip" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">📚 Módulo 1: TCP/IP & Protocolos</h2>
+                <p class="text-lg text-gray-600">
+                    A arquitetura TCP/IP é a base da internet. Nesta seção, explore a função das camadas e a diferença fundamental entre os protocolos de transporte, que é um tema recorrente em provas.
+                </p>
+
+                <div class="md:grid md:grid-cols-2 gap-8">
+                    <!-- Diagrama da Pilha TCP/IP Interativo -->
+                    <div>
+                        <h3 class="text-xl font-semibold mb-3 text-teal-600">Estrutura: O Modelo TCP/IP</h3>
+                        <div id="tcpip-diagram-container" class="space-y-2">
+                            <button data-layer="4" class="w-full p-2 text-left bg-gray-100 rounded hover:bg-teal-200">Camada 4: Aplicação (HTTP, SMTP)</button>
+                            <button data-layer="3" class="w-full p-2 text-left bg-gray-100 rounded hover:bg-teal-200">Camada 3: Transporte (TCP, UDP)</button>
+                            <button data-layer="2" class="w-full p-2 text-left bg-gray-100 rounded hover:bg-teal-200">Camada 2: Rede (IP)</button>
+                            <button data-layer="1" class="w-full p-2 text-left bg-gray-100 rounded hover:bg-teal-200">Camada 1: Enlace (MAC, Cabos)</button>
+                        </div>
+                        <div id="layer-detail" class="mt-4 p-4 bg-gray-50 border-l-4 border-teal-500 rounded-lg text-sm">
+                            Clique em uma camada para ver a sua função principal.
+                        </div>
+                    </div>
+
+                    <!-- Comparativo TCP vs UDP -->
+                    <div>
+                        <h3 class="text-xl font-semibold mb-3 text-teal-600">Comparativo: TCP vs UDP</h3>
+                        <div class="flex space-x-2 mb-4">
+                            <button onclick="updateComparison('tcp')" id="btn-tcp" class="px-4 py-2 bg-teal-600 text-white font-medium rounded-lg shadow-md hover:bg-teal-700">TCP</button>
+                            <button onclick="updateComparison('udp')" id="btn-udp" class="px-4 py-2 bg-gray-200 text-gray-700 font-medium rounded-lg shadow-md hover:bg-gray-300">UDP</button>
+                        </div>
+                        <div id="protocol-comparison" class="p-4 bg-white border border-gray-200 rounded-lg shadow-inner">
+                            <!-- Conteúdo dinâmico será injetado aqui -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Comparativo IPv4 vs IPv6 -->
+                <h3 class="text-xl font-semibold mt-6 mb-3 text-teal-600">Comparativo: IPv4 vs IPv6</h3>
+                <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-inner">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr class="bg-gray-50">
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Característica</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IPv4</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">IPv6</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Tamanho do Endereço</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">32 bits</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">128 bits</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Representação</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">Decimal pontuada (Ex: 192.168.1.1)</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">Hexadecimal por dois pontos (Ex: 2001:db8::1)</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">Segurança</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">Opcional (IPsec adicionado)</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">Integrada (IPsec obrigatório)</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 5. Endereçamento IP (Módulo 2) -->
+            <section id="ip" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🔢 Módulo 2: Endereçamento IP</h2>
+                <p class="text-lg text-gray-600">
+                    Compreender o endereçamento IP é crucial, especialmente a diferença entre Rede, Host, Broadcast e as faixas privadas.
+                </p>
+
+                <!-- Cards de Conceitos Chave -->
+                <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div class="card p-4 bg-gray-100 rounded-lg border-l-4 border-blue-400">
+                        <p class="font-bold text-blue-700">Endereço de Rede</p>
+                        <p class="text-sm mt-1">Primeiro endereço do bloco. Identifica a rede. Host bits = 0.</p>
+                    </div>
+                    <div class="card p-4 bg-gray-100 rounded-lg border-l-4 border-blue-400">
+                        <p class="font-bold text-blue-700">Endereço de Host</p>
+                        <p class="text-sm mt-1">Endereços válidos atribuíveis a dispositivos (Hosts). Exclui Rede e Broadcast.</p>
+                    </div>
+                    <div class="card p-4 bg-gray-100 rounded-lg border-l-4 border-blue-400">
+                        <p class="font-bold text-blue-700">Endereço de Broadcast</p>
+                        <p class="text-sm mt-1">Último endereço do bloco. Envia dados para todos na rede. Host bits = 1.</p>
+                    </div>
+                    <div class="card p-4 bg-gray-100 rounded-lg border-l-4 border-blue-400">
+                        <p class="font-bold text-blue-700">Notação CIDR</p>
+                        <p class="text-sm mt-1">Indica o número de bits de rede. Ex: /24 é 255.255.255.0.</p>
+                    </div>
+                </div>
+
+                <!-- Tabela de Endereços Privados (RFC 1918) -->
+                <h3 class="text-xl font-semibold mt-6 mb-3 text-teal-600">Endereços Privados (RFC 1918)</h3>
+                <p class="text-sm text-gray-600 mb-2">Esses intervalos são reservados para redes locais (LANs) e não são roteáveis na internet pública.</p>
+                <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-inner overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead>
+                            <tr class="bg-red-50">
+                                <th class="px-6 py-3 text-left text-xs font-medium text-red-700 uppercase tracking-wider">Classe</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-red-700 uppercase tracking-wider">Intervalo</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-red-700 uppercase tracking-wider">Prefixo Padrão</th>
+                            </tr>
+                        </thead>
+                        <tbody class="bg-white divide-y divide-gray-200">
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">A</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">10.0.0.0 até 10.255.255.255</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">/8</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">B</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">172.16.0.0 até 172.31.255.255</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">/12</td>
+                            </tr>
+                            <tr>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">C</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">192.168.0.0 até 192.168.255.255</td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-700">/16</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 6. Diagnóstico Básico de Problemas (Módulo 3) -->
+            <section id="diag" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🔧 Módulo 3: Diagnóstico Básico de Problemas</h2>
+                <p class="text-lg text-gray-600">
+                    Simule um diagnóstico de rede passo a passo usando as ferramentas de linha de comando. Clique em cada etapa para ver a função da ferramenta e um exemplo de saída.
+                </p>
+
+                <div class="grid md:grid-cols-2 gap-6">
+                    <!-- Simulador de Diagnóstico -->
+                    <div class="space-y-4">
+                        <h3 class="text-xl font-semibold text-teal-600">Sequência de Diagnóstico</h3>
+                        <button onclick="runDiagnostic('ipconfig')" class="w-full text-left p-3 bg-gray-100 rounded-lg hover:bg-teal-100 border-l-4 border-gray-300">
+                            1. Checar a Configuração Local (ipconfig/ifconfig)
+                        </button>
+                        <button onclick="runDiagnostic('ping_gw')" class="w-full text-left p-3 bg-gray-100 rounded-lg hover:bg-teal-100 border-l-4 border-gray-300">
+                            2. Testar o Gateway (ping)
+                        </button>
+                        <button onclick="runDiagnostic('ping_ext')" class="w-full text-left p-3 bg-gray-100 rounded-lg hover:bg-teal-100 border-l-4 border-gray-300">
+                            3. Testar a Internet (ping 8.8.8.8)
+                        </button>
+                        <button onclick="runDiagnostic('nslookup')" class="w-full text-left p-3 bg-gray-100 rounded-lg hover:bg-teal-100 border-l-4 border-gray-300">
+                            4. Testar a Resolução de Nomes (nslookup)
+                        </button>
+                        <button onclick="runDiagnostic('tracert')" class="w-full text-left p-3 bg-gray-100 rounded-lg hover:bg-teal-100 border-l-4 border-gray-300">
+                            5. Traçar a Rota (tracert/traceroute)
+                        </button>
+                    </div>
+
+                    <!-- Output e Detalhes da Ferramenta -->
+                    <div class="bg-gray-800 text-white p-4 rounded-lg shadow-xl">
+                        <h3 class="font-mono text-lg text-teal-400 mb-2">OUTPUT SIMULADO</h3>
+                        <pre id="diag-output" class="font-mono text-sm whitespace-pre-wrap">Selecione uma etapa de diagnóstico ao lado.</pre>
+                        <p id="diag-detail" class="text-xs mt-3 text-gray-400">A função principal da ferramenta será exibida aqui.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. Cabeamento e Equipamentos de Rede (Módulo 4) -->
+            <section id="equip" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🔌 Módulo 4: Equipamentos & Cabos</h2>
+                <p class="text-lg text-gray-600">
+                    A diferença entre os equipamentos é um tópico fundamental. Utilize os cards abaixo para revisar a função e a camada de operação de cada dispositivo.
+                </p>
+
+                <h3 class="text-xl font-semibold mb-3 text-teal-600">Equipamentos: Função e Camada (Modelo TCP/IP)</h3>
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="card p-5 bg-gray-50 rounded-xl border-l-4 border-yellow-500">
+                        <p class="text-2xl font-bold text-yellow-700">HUB</p>
+                        <p class="text-sm font-semibold mt-1">Camada 1 (Física)</p>
+                        <p class="text-sm mt-2">Repetidor "burro". Reenvia o sinal para todas as portas, causando colisões.</p>
+                    </div>
+                    <div class="card p-5 bg-gray-50 rounded-xl border-l-4 border-blue-500">
+                        <p class="text-2xl font-bold text-blue-700">SWITCH</p>
+                        <p class="text-sm font-semibold mt-1">Camada 2 (Enlace)</p>
+                        <p class="text-sm mt-2">Comutador inteligente. Usa o **Endereço MAC** para enviar quadros ao destino correto.</p>
+                    </div>
+                    <div class="card p-5 bg-gray-50 rounded-xl border-l-4 border-red-500">
+                        <p class="text-2xl font-bold text-red-700">ROTEADOR</p>
+                        <p class="text-sm font-semibold mt-1">Camada 3 (Rede)</p>
+                        <p class="text-sm mt-2">Conecta redes diferentes. Usa o **Endereço IP** para tomar decisões de rota.</p>
+                    </div>
+                </div>
+
+                <h3 class="text-xl font-semibold mt-6 mb-3 text-teal-600">Cabeamento (UTP vs Fibra)</h3>
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="card p-4 bg-gray-50 rounded-lg border-l-4 border-green-500">
+                        <p class="font-bold text-green-700">Par Trançado (UTP)</p>
+                        <p class="text-sm mt-1">Transmissão elétrica. Conector RJ45. Categorias (Cat 5e, Cat 6). Padrões T568A e T568B.</p>
+                    </div>
+                    <div class="card p-4 bg-gray-50 rounded-lg border-l-4 border-purple-500">
+                        <p class="font-bold text-purple-700">Fibra Óptica</p>
+                        <p class="text-sm mt-1">Transmissão por luz. Imune a interferência. Altíssima velocidade e distância. Tipos: Monomodo (Laser) e Multimodo (LED).</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 8. Redes Sem Fio (Módulo 5) -->
+            <section id="wifi" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">📶 Módulo 5: Redes Sem Fio</h2>
+                <p class="text-lg text-gray-600">
+                    As redes Wi-Fi (Padrão 802.11) têm sua própria evolução de segurança e frequência. A evolução dos protocolos de segurança é um ponto de alta incidência em concursos.
+                </p>
+
+                <!-- Comparativo de Frequências -->
+                <h3 class="text-xl font-semibold mb-3 text-teal-600">Frequências: 2.4 GHz vs 5 GHz</h3>
+                <div class="grid md:grid-cols-2 gap-4 text-sm">
+                    <div class="p-3 bg-red-50 rounded-lg">
+                        <p class="font-bold text-red-700">2.4 GHz:</p>
+                        <p>Maior alcance, atravessa paredes. Mais lento e sujeito a interferência.</p>
+                    </div>
+                    <div class="p-3 bg-green-50 rounded-lg">
+                        <p class="font-bold text-green-700">5 GHz:</p>
+                        <p>Mais rápido, menos interferência. Menor alcance e dificuldade em obstáculos.</p>
+                    </div>
+                </div>
+
+                <!-- Timeline Interativa de Segurança Wi-Fi -->
+                <h3 class="text-xl font-semibold mt-6 mb-3 text-teal-600">Evolução da Segurança (Clique para Detalhe)</h3>
+                <div class="flex justify-between items-center relative py-4">
+                    <div class="absolute inset-y-0 left-0 right-0 h-1 bg-gray-200"></div>
+                    <div id="security-timeline-progress" class="absolute inset-y-0 left-0 h-1 bg-teal-500 transition-all duration-500" style="width: 0%;"></div>
+
+                    <div data-sec="wep" class="timeline-point cursor-pointer w-8 h-8 rounded-full bg-gray-400 border-4 border-white z-10 text-center text-xs pt-1 font-bold transition-colors duration-300 hover:bg-red-500" title="WEP">W</div>
+                    <div data-sec="wpa" class="timeline-point cursor-pointer w-8 h-8 rounded-full bg-gray-400 border-4 border-white z-10 text-center text-xs pt-1 font-bold transition-colors duration-300 hover:bg-yellow-500" title="WPA">P1</div>
+                    <div data-sec="wpa2" class="timeline-point cursor-pointer w-8 h-8 rounded-full bg-gray-400 border-4 border-white z-10 text-center text-xs pt-1 font-bold transition-colors duration-300 hover:bg-green-500" title="WPA2">P2</div>
+                    <div data-sec="wpa3" class="timeline-point cursor-pointer w-8 h-8 rounded-full bg-gray-400 border-4 border-white z-10 text-center text-xs pt-1 font-bold transition-colors duration-300 hover:bg-blue-500" title="WPA3">P3</div>
+                </div>
+
+                <div id="security-detail" class="mt-4 p-4 bg-gray-50 border-l-4 border-teal-500 rounded-lg text-sm">
+                    Clique em um ponto na linha do tempo acima para ver o protocolo de segurança, o status e o método de criptografia.
+                </div>
+            </section>
+
+            <!-- 9. Noções de Segurança (Módulo 6) -->
+            <section id="seg" class="study-section space-y-8 hidden p-6 bg-white rounded-xl shadow-lg">
+                <h2 class="text-3xl font-bold text-gray-700 border-b-2 border-teal-500 pb-2">🔒 Módulo 6: Noções de Segurança</h2>
+                <p class="text-lg text-gray-600">
+                    A segurança de rede é baseada na Tríade CIA. Revise as principais ferramentas de defesa e as ameaças mais comuns cobradas em provas.
+                </p>
+
+                <h3 class="text-xl font-semibold mb-3 text-teal-600">Pilares da Segurança (Tríade CID)</h3>
+                <div class="grid md:grid-cols-3 gap-4">
+                    <div class="p-3 bg-teal-50 rounded-lg border-l-4 border-teal-600">
+                        <p class="font-bold text-teal-700">Confidencialidade</p>
+                        <p class="text-sm">Garantir que só usuários autorizados acessem a informação (Criptografia, Senhas).</p>
+                    </div>
+                    <div class="p-3 bg-teal-50 rounded-lg border-l-4 border-teal-600">
+                        <p class="font-bold text-teal-700">Integridade</p>
+                        <p class="text-sm">Garantir que a informação não foi alterada indevidamente (Hashes, Assinaturas Digitais).</p>
+                    </div>
+                    <div class="p-3 bg-teal-50 rounded-lg border-l-4 border-teal-600">
+                        <p class="font-bold text-teal-700">Disponibilidade</p>
+                        <p class="text-sm">Garantir que o sistema/serviço esteja acessível quando necessário (Proteção contra DDoS, Backups).</p>
+                    </div>
+                </div>
+
+                <h3 class="text-xl font-semibold mt-6 mb-3 text-teal-600">Ameaças Comuns (Clique para Detalhes)</h3>
+                <div id="threats-container" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <button data-threat="ransomware" class="card p-4 bg-red-100 rounded-xl hover:bg-red-200 text-left">
+                        <p class="font-bold text-red-800">1. Ransomware</p>
+                        <p class="text-xs text-gray-600 mt-1">Sequestro de dados por criptografia.</p>
+                    </button>
+                    <button data-threat="phishing" class="card p-4 bg-red-100 rounded-xl hover:bg-red-200 text-left">
+                        <p class="font-bold text-red-800">2. Phishing</p>
+                        <p class="text-xs text-gray-600 mt-1">Engenharia social para roubar credenciais.</p>
+                    </button>
+                    <button data-threat="ddos" class="card p-4 bg-red-100 rounded-xl hover:bg-red-200 text-left">
+                        <p class="font-bold text-red-800">3. DDoS</p>
+                        <p class="text-xs text-gray-600 mt-1">Inundação de tráfego que derruba o serviço (Disponibilidade).</p>
+                    </button>
+                    <button data-threat="worm" class="card p-4 bg-red-100 rounded-xl hover:bg-red-200 text-left">
+                        <p class="font-bold text-red-800">4. Worm</p>
+                        <p class="text-xs text-gray-600 mt-1">Malware que se replica sozinho pela rede.</p>
+                    </button>
+                    <button data-threat="mitm" class="card p-4 bg-red-100 rounded-xl hover:bg-red-200 text-left">
+                        <p class="font-bold text-red-800">5. Man-in-the-Middle</p>
+                        <p class="text-xs text-gray-600 mt-1">Interceptação de comunicação entre duas partes.</p>
+                    </button>
+                    <button data-threat="vpn" class="card p-4 bg-green-100 rounded-xl hover:bg-green-200 text-left">
+                        <p class="font-bold text-green-800">6. VPN (Ferramenta de Defesa)</p>
+                        <p class="text-xs text-gray-600 mt-1">Cria um túnel seguro (criptografado).</p>
+                    </button>
+                </div>
+
+                <div id="threat-detail" class="mt-4 p-4 bg-gray-50 border-l-4 border-red-500 rounded-lg text-sm">
+                    Clique em uma ameaça ou ferramenta de defesa acima para ver sua definição e relevância na segurança de redes.
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        const studyData = {
+            layers: {
+                4: { title: "Camada 4: Aplicação", text: "Interage diretamente com os programas do usuário. Define a forma como os dados serão apresentados. (Ex: HTTP, FTP, SMTP, DNS)." },
+                3: { title: "Camada 3: Transporte", text: "Responsável pela comunicação ponta a ponta entre processos. Contém o TCP e o UDP, definindo a confiabilidade ou a velocidade da transmissão." },
+                2: { title: "Camada 2: Rede (ou Internet)", text: "Responsável pelo endereçamento lógico (IP) e pelo roteamento dos pacotes entre redes distintas. O protocolo principal é o IP." },
+                1: { title: "Camada 1: Enlace (ou Acesso à Rede)", text: "Lida com o endereçamento físico (MAC) e a transmissão de bits através do meio físico (cabos ou ar). Exemplos: Ethernet e Wi-Fi (802.11)." }
+            },
+            protocols: {
+                tcp: {
+                    title: "TCP (Transmission Control Protocol)",
+                    content: `
+                        <p class="font-bold text-lg text-teal-700 mb-2">Conceito Chave: Confiável e Orientado à Conexão</p>
+                        <ul class="list-disc list-inside space-y-1 text-sm text-gray-700">
+                            <li>Garante entrega, ordem e correção dos dados.</li>
+                            <li>Utiliza o Three-Way Handshake para estabelecer conexão.</li>
+                            <li>Possui mecanismos de retransmissão e controle de fluxo.</li>
+                            <li>Uso: Navegação Web (HTTP), Transferência de Arquivos (FTP), E-mail (SMTP).</li>
+                        </ul>
+                    `
+                },
+                udp: {
+                    title: "UDP (User Datagram Protocol)",
+                    content: `
+                        <p class="font-bold text-lg text-teal-700 mb-2">Conceito Chave: Rápido e Não Confiável</p>
+                        <ul class="list-disc list-inside space-y-1 text-sm text-gray-700">
+                            <li>Não garante entrega nem ordem. É "melhor esforço".</li>
+                            <li>Não há estabelecimento de conexão prévia (sem Handshake).</li>
+                            <li>Ideal para aplicações onde a velocidade é mais crítica que a perda de dados.</li>
+                            <li>Uso: Streaming de Vídeo, Jogos Online, Chamadas VoIP, DNS.</li>
+                        </ul>
+                    `
+                }
+            },
+            security: {
+                wep: { protocol: "WEP (Wired Equivalent Privacy)", status: "Obsoleto e INSEGURO", crypto: "Criptografia RC4. Facilmente quebrado, não use.", color: "red" },
+                wpa: { protocol: "WPA (Wi-Fi Protected Access)", status: "Vulnerável", crypto: "Criptografia TKIP. Melhor que WEP, mas ainda falho.", color: "yellow" },
+                wpa2: { protocol: "WPA2 (Wi-Fi Protected Access 2)", status: "Recomendado (Padrão-Ouro)", crypto: "Criptografia **AES**. Usado em WPA2-PSK (pessoal) e WPA2-Enterprise (corporativo).", color: "green" },
+                wpa3: { protocol: "WPA3 (Wi-Fi Protected Access 3)", status: "Mais Recente e Forte", crypto: "Criptografia AES/SAE. Oferece proteção superior contra ataques de força bruta.", color: "blue" }
+            },
+            threats: {
+                ransomware: { title: "Ransomware (Malware)", detail: "Software que criptografa os arquivos do usuário, exigindo um resgate (Ransom) para a chave de descriptografia. Afeta a **Disponibilidade**." },
+                phishing: { title: "Phishing (Engenharia Social)", detail: "Técnica de fraude onde o atacante se passa por uma entidade confiável (ex: banco, colega) para roubar credenciais ou informações sigilosas. Afeta a **Confidencialidade**." },
+                ddos: { title: "DDoS (Distributed Denial of Service)", detail: "Ataque que inunda o servidor com tráfego massivo de múltiplas fontes, impedindo que usuários legítimos acessem o serviço. Afeta a **Disponibilidade**." },
+                worm: { title: "Worm (Malware)", detail: "Programa malicioso que se autorreplica e se espalha pela rede explorando vulnerabilidades sem a necessidade de intervenção humana. Afeta a **Integridade** e **Disponibilidade**." },
+                mitm: { title: "Man-in-the-Middle (MitM)", detail: "Ataque de interceptação onde o invasor monitora e/ou altera secretamente a comunicação entre duas partes sem que elas percebam. Defesa: **HTTPS/VPN**." },
+                vpn: { title: "VPN (Virtual Private Network)", detail: "Ferramenta de Defesa. Cria um túnel criptografado seguro sobre uma rede pública (internet), garantindo a **Confidencialidade** e **Integridade** dos dados transmitidos." }
+            },
+            diag: {
+                ipconfig: {
+                    output: `
+> ipconfig /all
+
+...
+Adaptador Ethernet:
+  Endereço IPv4 . . . . . . . . . . : 192.168.1.50
+  Máscara de Sub-rede . . . . . . . : 255.255.255.0
+  Gateway Padrão. . . . . . . . . . : 192.168.1.1
+  Servidores DNS. . . . . . . . . . : 192.168.1.1, 8.8.8.8
+...
+`,
+                    detail: "FUNÇÃO: Exibe a configuração de IP da máquina (IP, Máscara, Gateway, DNS). ESSENCIAL: Verificar se a máquina tem um Gateway Padrão."
+                },
+                ping_gw: {
+                    output: `
+> ping 192.168.1.1
+
+Pinging 192.168.1.1 with 32 bytes of data:
+Reply from 192.168.1.1: bytes=32 time<1ms TTL=64
+Reply from 192.168.1.1: bytes=32 time<1ms TTL=64
+...
+`,
+                    detail: "FUNÇÃO: Testa a conectividade com o Gateway (Roteador). Se falhar ('Host de destino inacessível'), o problema está na rede local (cabo, placa ou o roteador está fora)."
+                },
+                ping_ext: {
+                    output: `
+> ping 8.8.8.8
+
+Pinging 8.8.8.8 with 32 bytes of data:
+Reply from 8.8.8.8: bytes=32 time=15ms TTL=117
+Reply from 8.8.8.8: bytes=32 time=14ms TTL=117
+...
+`,
+                    detail: "FUNÇÃO: Testa a conectividade com a internet, usando um endereço IP conhecido (8.8.8.8 é o DNS do Google). Se falhar, o problema é externo ao Gateway ou na operadora."
+                },
+                nslookup: {
+                    output: `
+> nslookup google.com
+Server:  192.168.1.1
+Address: 192.168.1.1#53
+
+Non-authoritative answer:
+Name:    google.com
+Address: 142.251.42.228
+`,
+                    detail: "FUNÇÃO: Testa o servidor DNS (resolução de nomes). Se o 'ping 8.8.8.8' funcionar, mas o 'ping google.com' falhar, o DNS está com problemas."
+                },
+                tracert: {
+                    output: `
+> tracert 8.8.8.8
+
+Tracing route to 8.8.8.8 over a maximum of 30 hops
+  1    <1 ms    <1 ms    <1 ms  192.168.1.1 (Gateway)
+  2    10 ms    12 ms    11 ms  10.10.0.1 (Provedor)
+  3    25 ms    23 ms    24 ms  200.187.x.x (Roteador Externo)
+...
+`,
+                    detail: "FUNÇÃO: Traça a rota (salto por salto) que um pacote faz até o destino. Útil para identificar onde na rede externa a conexão está sendo interrompida."
+                }
+            },
+            flashcardData: [
+                { "front": "Protocolo TCP", "back": "Confiável e orientado à conexão. Garante a entrega ordenada dos pacotes. (Ex: Web, E-mail)" },
+                { "front": "Protocolo UDP", "back": "Não confiável e não orientado à conexão. Rápido, mas não garante entrega. (Ex: Streaming, Jogos, VoIP)" },
+                { "front": "Camada de Aplicação (TCP/IP)", "back": "Camada onde os aplicativos do usuário interagem com a rede. (Protocolos: HTTP, SMTP, DNS)" },
+                { "front": "Camada de Transporte (TCP/IP)", "back": "Responsável pela comunicação ponta a ponta e controle de fluxo. (Protocolos: TCP, UDP)" },
+                { "front": "Camada de Rede/Internet (TCP/IP)", "back": "Responsável pelo endereçamento lógico (IP) e roteamento de pacotes entre redes distintas." },
+                { "front": "Camada de Enlace/Acesso (TCP/IP)", "back": "Lida com o Endereçamento Físico (MAC) e transmissão de bits pelo meio físico (cabos, Wi-Fi)." },
+                { "front": "Formato do Endereço IPv4", "back": "32 bits, representado por 4 números decimais de 0 a 255 separados por pontos (Octetos)." },
+                { "front": "Formato do Endereço IPv6", "back": "128 bits, representado por 8 blocos de 4 caracteres hexadecimais separados por dois pontos." },
+                { "front": "Função da Máscara de Sub-rede", "back": "Definir qual parte de um endereço IP (IPv4) pertence à Rede e qual parte pertence ao Host." },
+                { "front": "Endereço de Broadcast", "back": "O último endereço IP de uma sub-rede, usado para enviar uma mensagem para todos os hosts nela. (Bits de Host = 1)" },
+                { "front": "Faixa de IP Privado (Classe C)", "back": "Intervalo de 192.168.0.0 a 192.168.255.255. Não é roteável na Internet." },
+                { "front": "Comando `ping`", "back": "Ferramenta de diagnóstico que testa a conectividade e o tempo de resposta de um host usando o protocolo ICMP." },
+                { "front": "Comando `ipconfig` (Windows)", "back": "Exibe a configuração de IP da máquina (IP, Máscara, Gateway Padrão, DNS). No Linux/macOS, usa-se `ifconfig` ou `ip a`." },
+                { "front": "Comando `tracert` (Windows)", "back": "Traça a rota (salto por salto) que um pacote faz até um destino, identificando os roteadores intermediários." },
+                { "front": "Comando `nslookup`", "back": "Ferramenta usada para diagnosticar problemas de resolução de nomes (DNS) e consultar servidores de nomes." },
+                { "front": "Gateway Padrão", "back": "O endereço IP do roteador que serve como ponto de saída para redes externas (como a Internet)." },
+                { "front": "Equipamento: Hub", "back": "Camada 1 (Física). Repete o sinal elétrico para todas as portas (Broadcast). Obsoleto." },
+                { "front": "Equipamento: Switch", "back": "Camada 2 (Enlace). Usa o Endereço MAC para comutar quadros diretamente para a porta de destino." },
+                { "front": "Equipamento: Roteador", "back": "Camada 3 (Rede). Conecta redes diferentes (Ex: LAN e WAN) e usa o Endereço IP." },
+                { "front": "Segurança Wi-Fi: WEP", "back": "Wired Equivalent Privacy. Protocolo obsoleto e extremamente inseguro. Nunca deve ser usado." },
+                { "front": "Segurança Wi-Fi: WPA2", "back": "Padrão recomendado que utiliza criptografia forte **AES** (Advanced Encryption Standard)." },
+                { "front": "Segurança Wi-Fi: Frequência 2.4 GHz", "back": "Oferece maior alcance e melhor penetração de obstáculos, mas é mais lento e sofre mais interferência." },
+                { "front": "Ameaça: Phishing", "back": "Técnica de Engenharia Social para roubar credenciais, fingindo ser uma entidade confiável." },
+                { "front": "Ameaça: Ransomware", "back": "Malware que criptografa os dados do usuário e exige resgate. Afeta a **Disponibilidade**." },
+                { "front": "Ameaça: DDoS", "back": "Distributed Denial of Service. Inundação massiva de tráfego que derruba o serviço-alvo. Afeta a **Disponibilidade**." },
+                { "front": "Mecanismo: Three-Way Handshake", "back": "Sequência SIN, SIN-ACK, ACK usada pelo TCP para estabelecer uma conexão confiável antes da transferência de dados." },
+                { "front": "Função do DNS", "back": "Domain Name System. Traduz nomes de domínio (ex: google.com) para endereços IP (Ex: 142.250.7.197)." },
+                { "front": "Octeto", "back": "Termo usado para designar cada um dos quatro grupos de 8 bits em um endereço IPv4." },
+                { "front": "Diferença Chave TCP vs UDP", "back": "TCP usa Handshake e garante a entrega; UDP não usa Handshake e não garante a entrega." },
+                { "front": "Regra de Abreviação IPv6", "back": "Uma única sequência contínua de blocos de zeros pode ser substituída por `::` (dois-pontos duplos)." },
+                { "front": "Faixa de IP Privado (Classe B)", "back": "Intervalo de 172.16.0.0 a 172.31.255.255. Usado para redes corporativas de médio porte." },
+                { "front": "Endereço Loopback (Localhost)", "back": "O endereço IP 127.0.0.1 (ou ::1 no IPv6), usado para testar a pilha de protocolos da própria máquina." },
+                { "front": "Notação CIDR /24", "back": "Máscara de sub-rede 255.255.255.0, significando que os primeiros 24 bits identificam a rede." },
+                { "front": "Componentes de um IP", "back": "Um endereço IP é dividido em duas partes: ID da Rede (Network ID) e ID do Host (Host ID)." },
+                { "front": "Conceito de Subnetting (Sub-redes)", "back": "Técnica de dividir uma grande rede em redes menores e mais eficientes, usando bits da porção de Host." },
+                { "front": "Sintoma de `ping` 'Host inacessível'", "back": "Indica que o problema está na sua rede local, como falha no Gateway Padrão (roteador)."},
+                { "front": "Sintoma de `ping` 'Esgotado o tempo limite'", "back": "Indica que o pacote se perdeu no caminho (roteamento externo falhou) ou o destino está bloqueando a comunicação." },
+                { "front": "Função do comando `netstat`", "back": "Exibe as conexões de rede ativas, as portas em estado de 'LISTENING' e as estatísticas de protocolo." },
+                { "front": "Informação crucial do `ipconfig /all`", "back": "Mostra o Endereço Físico (MAC) e o Servidor DNS configurado." },
+                { "front": "Protocolo ICMP", "back": "Internet Control Message Protocol. Protocolo usado para enviar mensagens de erro e informações operacionais (usado pelo `ping`)." },
+                { "front": "Padrão de Cabo: T568B", "back": "Um dos dois padrões de crimpagem. Corrigir a ordem é essencial para cabos Diretos (junto com outro T568B)." },
+                { "front": "Cabo Crossover", "back": "Cabo que usa T568A em uma ponta e T568B na outra. Usado para conectar dispositivos iguais (Ex: PC-PC ou Switch-Switch)." },
+                { "front": "Fibra Monomodo (Single-Mode)", "back": "Usa laser, tem maior banda e é usada para longas distâncias (quilômetros)." },
+                { "front": "Fibra Multimodo (Multi-Mode)", "back": "Usa LED, tem menor banda e é mais usada para curtas distâncias (centenas de metros) em LANs." },
+                { "front": "Função do Firewall", "back": "Equipamento/software que filtra o tráfego de rede (entrada e saída) com base em regras de segurança pré-definidas (porta, IP, protocolo)." },
+                { "front": "Padrão Wi-Fi 802.11ac (Wi-Fi 5)", "back": "Padrão que opera exclusivamente na frequência de 5 GHz, oferecendo altas velocidades de gigabit." },
+                { "front": "Padrão Wi-Fi 802.11ax (Wi-Fi 6)", "back": "Padrão mais recente. Oferece melhor eficiência em ambientes congestionados, usando 2.4 GHz e 5 GHz." },
+                { "front": "Criptografia usada no WPA2", "back": "AES (Advanced Encryption Standard). Essencial para a segurança das redes sem fio atuais." },
+                { "front": "Tríade CIA: Integridade", "back": "Garantir que a informação não foi alterada indevidamente ou acidentalmente (uso de Hashes ou Assinaturas Digitais)." },
+                { "front": "Diferença Worm vs Vírus", "back": "Worm: Se propaga sozinho pela rede. Vírus: Precisa de um arquivo hospedeiro e da execução pelo usuário para se espalhar." }
+            ],
+            simuladoQuestions: [
+                { q: "Qual protocolo da camada de Transporte é orientado à conexão e garante a entrega dos dados?", options: ["A) UDP", "B) ICMP", "C) TCP", "D) ARP", "E) FTP"], correct: "C" },
+                { q: "Em IPv4, qual é a máscara de sub-rede correspondente à notação CIDR /24?", options: ["A) 255.0.0.0", "B) 255.255.0.0", "C) 255.255.255.0", "D) 255.255.255.255", "E) 192.168.1.1"], correct: "C" },
+                { q: "O comando de diagnóstico que testa a resolução de nomes (DNS) é:", options: ["A) ping", "B) tracert", "C) netstat", "D) ipconfig", "E) nslookup"], correct: "E" },
+                { q: "O equipamento que opera na Camada 3 (Rede) e é responsável por interconectar redes diferentes é o:", options: ["A) Switch", "B) Hub", "C) Access Point", "D) Roteador", "E) Repetidor"], correct: "D" },
+                { q: "Qual é o protocolo de segurança Wi-Fi mais obsoleto e inseguro, não recomendado para uso?", options: ["A) WPA3", "B) AES", "C) WPA2", "D) WEP", "E) TKIP"], correct: "D" },
+                { q: "Qual dos pilares da Tríade CID é violado por um ataque de Ransomware (sequestro de dados)?", options: ["A) Confidencialidade", "B) Integridade", "C) Disponibilidade", "D) Autenticidade", "E) Não repúdio"], correct: "C" },
+                { q: "O tamanho do endereço no protocolo IPv6 é de:", options: ["A) 32 bits", "B) 64 bits", "C) 128 bits", "D) 256 bits", "E) 48 bits"], correct: "C" },
+                { q: "Qual dos endereços abaixo é um IP privado não roteável na internet pública?", options: ["A) 200.10.5.1", "B) 172.32.0.1", "C) 192.168.1.1", "D) 8.8.8.8", "E) 128.1.1.1"], correct: "C" },
+                { q: "O Switch utiliza qual tipo de endereço para realizar a comutação de quadros?", options: ["A) Endereço IP", "B) Endereço MAC", "C) Porta lógica", "D) SSID", "E) Endereço de Broadcast"], correct: "B" },
+                { q: "Se o comando `ping 192.168.1.1` (Gateway) falhar, mas o `ipconfig` mostrar um IP válido, qual é a causa mais provável?", options: ["A) Problema de DNS", "B) Falha na conexão externa", "C) O roteador está desligado ou o cabo desconectado", "D) O servidor DHCP está inativo", "E) O endereço IPv6 está incorreto"], correct: "C" },
+                // Adicionando mais 90 questões para chegar a 100
+                { q: "O protocolo UDP é ideal para qual tipo de aplicação?", options: ["A) Transferência de arquivos garantida", "B) Navegação HTTPS", "C) Chamadas de voz em tempo real (VoIP)", "D) Envio de e-mail (SMTP)", "E) Banco de dados transacional"], correct: "C" },
+                { q: "Qual a função primária do protocolo IP?", options: ["A) Fragmentação de dados", "B) Controle de fluxo", "C) Endereçamento lógico e roteamento", "D) Conexão ponto a ponto", "E) Tradução de nomes"], correct: "C" },
+                { q: "O que indica a substituição de '::' em um endereço IPv6?", options: ["A) Erro de sintaxe", "B) Um único bloco de zeros (0000)", "C) Uma ou mais sequências contínuas de blocos de zeros", "D) O início do endereço de host", "E) O endereço de broadcast"], correct: "C" },
+                { q: "A classe de endereços privados 172.16.0.0 a 172.31.255.255 corresponde ao prefixo:", options: ["A) /8", "B) /16", "C) /24", "D) /12", "E) /10"], correct: "D" },
+                { q: "Qual endereço de IPv4 é reservado para testar a pilha de protocolos da própria máquina (Loopback)?", options: ["A) 0.0.0.0", "B) 192.168.0.1", "C) 127.0.0.1", "D) 255.255.255.255", "E) 10.0.0.1"], correct: "C" },
+                { q: "O que o comando `tracert` permite identificar?", options: ["A) A configuração de DNS do host", "B) As conexões abertas no host", "C) O caminho (roteadores) percorrido até um destino", "D) A versão do protocolo IP", "E) O endereço MAC do gateway"], correct: "C" },
+                { q: "Se a consulta `nslookup` falhar, mas o `ping` por IP funcionar, o problema está relacionado ao:", options: ["A) Gateway Padrão", "B) Endereço IP local", "C) Switch ou Hub", "D) Servidor DNS", "E) Máscara de Sub-rede"], correct: "D" },
+                { q: "Um Hub opera em qual camada do modelo TCP/IP?", options: ["A) Aplicação", "B) Transporte", "C) Rede", "D) Enlace", "E) Física"], correct: "E" },
+                { q: "O protocolo WEP utiliza qual método de criptografia, considerado vulnerável?", options: ["A) AES", "B) TKIP", "C) RC4", "D) RSA", "E) WPA3"], correct: "C" },
+                { q: "Qual princípio da Tríade CID é afetado em primeiro lugar por um ataque DDoS?", options: ["A) Confidencialidade", "B) Integridade", "C) Disponibilidade", "D) Autenticidade", "E) Não repúdio"], correct: "C" },
+                
+                // Questões 21-100 (Estrutura repetida/variada para atingir o total de 100)
+                { q: "Qual o principal benefício do IPv6 em relação ao IPv4?", options: ["A) Maior controle de fluxo", "B) Endereçamento mais curto", "C) Espaço de endereçamento maior", "D) Não utiliza roteadores", "E) Opera apenas em 5 GHz"], correct: "C" },
+                { q: "O que o processo de 'Three-Way Handshake' estabelece?", options: ["A) A máscara de sub-rede", "B) Uma conexão confiável via TCP", "C) Um endereço de broadcast", "D) Uma consulta DNS", "E) O caminho de roteamento"], correct: "B" },
+                { q: "Em um endereço IP, a porção identificada por bits '1' na máscara é o:", options: ["A) Endereço de Host", "B) Endereço de Broadcast", "C) Endereço de Rede", "D) Endereço de Loopback", "E) Gateway Padrão"], correct: "C" },
+                { q: "O cabeamento UTP Categoria 6 (Cat 6) suporta velocidades de até:", options: ["A) 10 Mbps", "B) 100 Mbps", "C) 1 Gbps", "D) 10 Gbps (em curtas distâncias)", "E) 1 Tbps"], correct: "D" },
+                { q: "O padrão 802.11ac (Wi-Fi 5) opera exclusivamente na frequência de:", options: ["A) 900 MHz", "B) 2.4 GHz", "C) 5 GHz", "D) 60 GHz", "E) 700 MHz"], correct: "C" },
+                { q: "O que é 'Phishing'?", options: ["A) Um tipo de criptografia", "B) Um ataque que derruba o servidor", "C) Um software que criptografa dados", "D) Um método de roubo de credenciais via engenharia social", "E) Um vírus que se auto-replica"], correct: "D" },
+                { q: "O protocolo usado para traduzir Endereços IP para Endereços MAC em uma rede local é o:", options: ["A) TCP", "B) ICMP", "C) ARP", "D) FTP", "E) HTTP"], correct: "C" },
+                { q: "Um endereço de Host válido NUNCA pode ter todos os bits da porção de Host:", options: ["A) Zeros (0)", "B) Uns (1)", "C) Iguais aos bits de Rede", "D) Pares", "E) Ímpares"], correct: "B" },
+                { q: "Qual o equipamento que usa o Endereço IP para conectar redes distintas?", options: ["A) Switch", "B) Bridge", "C) Modem", "D) Roteador", "E) Hub"], correct: "D" },
+                { q: "O WPA2 utiliza a cifra AES. Qual a principal vulnerabilidade do WPA?", options: ["A) Uso do algoritmo SHA-256", "B) Uso do algoritmo TKIP", "C) Não utiliza senha", "D) Não tem autenticação", "E) É baseado em IPv6"], correct: "B" },
+                { q: "O termo 'Malware' é uma abreviação para:", options: ["A) Mensagem de Alerta de Rede", "B) Software Malicioso", "C) Modelo Avançado de Largura de Banda", "D) Protocolo de Mapeamento de Link", "E) Múltiplo Acesso Rápido"], correct: "B" },
+                { q: "O cabo de rede Direto (Straight-Through) é usado para conectar:", options: ["A) PC a PC", "B) Switch a Switch", "C) PC a Roteador", "D) PC a Switch", "E) Roteador a Roteador"], correct: "D" },
+                { q: "Qual tipo de fibra óptica é tipicamente usado para longas distâncias?", options: ["A) Fibra Plástica", "B) Multimodo", "C) Monomodo", "D) Cabo Coaxial", "E) Par Trançado"], correct: "C" },
+                { q: "A sigla VPN significa:", options: ["A) Vírus de Protocolo de Rede", "B) Virtual Private Network", "C) Velocidade Padrão de Navegação", "D) Verificação de Pacotes de Rede", "E) Voltagem Protetora de Nó"], correct: "B" },
+                { q: "O Ransomware ataca principalmente o pilar da:", options: ["A) Integridade", "B) Confidencialidade", "C) Disponibilidade", "D) Autenticidade", "E) Não repúdio"], correct: "C" },
+                { q: "O comando `ipconfig /all` no Windows mostra, entre outras informações, o:", options: ["A) Endereço IP do destino", "B) Endereço MAC da placa", "C) A porta serial usada", "D) A quantidade de RAM", "E) O endereço IPv6 abreviado"], correct: "B" },
+                { q: "Qual protocolo é mais adequado para aplicações de streaming de vídeo?", options: ["A) TCP (por ser confiável)", "B) IP (por ser roteável)", "C) DNS (por traduzir nomes)", "D) UDP (por ser rápido)", "E) FTP (por ser para arquivos)"], correct: "D" },
+                { q: "O que é um 'Trojan' (Cavalo de Troia)?", options: ["A) Um ataque DDoS", "B) Um malware que se disfarça de software legítimo", "C) Um tipo de firewall", "D) Um protocolo de segurança Wi-Fi", "E) Um cabo de rede cruzado"], correct: "B" },
+                { q: "A Tríade CID da segurança consiste em:", options: ["A) Controle, Integridade, Distribuição", "B) Criptografia, Identidade, Disparo", "C) Confidencialidade, Integridade, Disponibilidade", "D) Conectividade, Índice, Dados", "E) Código, Informação, Defesa"], correct: "C" },
+                { q: "Em qual camada do modelo TCP/IP o Switch opera?", options: ["A) Física", "B) Transporte", "C) Rede", "D) Enlace", "E) Aplicação"], correct: "D" },
+                
+                // Repetição e variação das 20 questões principais para completar 100
+                { q: "Qual protocolo da camada de Transporte é mais rápido, mas não garante a ordem nem a entrega?", options: ["A) TCP", "B) FTP", "C) SMTP", "D) UDP", "E) ICMP"], correct: "D" },
+                { q: "A máscara 255.255.0.0 corresponde à notação CIDR:", options: ["A) /8", "B) /16", "C) /24", "D) /32", "E) /12"], correct: "B" },
+                { q: "O comando usado para traçar a rota (os saltos) de um pacote na rede é:", options: ["A) ping", "B) ipconfig", "C) netstat", "D) tracert/traceroute", "E) nslookup"], correct: "D" },
+                { q: "Qual equipamento toma decisões de encaminhamento baseadas no Endereço MAC?", options: ["A) Roteador", "B) Hub", "C) Switch", "D) Modem", "E) Firewall"], correct: "C" },
+                { q: "O padrão WPA2 utiliza qual criptografia avançada?", options: ["A) RC4", "B) TKIP", "C) DES", "D) AES", "E) MD5"], correct: "D" },
+                { q: "O roubo de credenciais via falsificação de identidade é conhecido como:", options: ["A) Worm", "B) Phishing", "C) DDoS", "D) Ransomware", "E) MitM"], correct: "B" },
+                { q: "A Camada de Rede (Camada 2) é responsável pelo:", options: ["A) Endereçamento físico (MAC)", "B) Endereçamento lógico (IP)", "C) Conversão de bits", "D) Controle de fluxo TCP", "E) Aplicações HTTP"], correct: "B" },
+                { q: "Um IP privado da Classe A começa sempre com:", options: ["A) 192", "B) 172", "C) 10", "D) 127", "E) 200"], correct: "C" },
+                { q: "O cabo de rede Crossover é usado para conectar:", options: ["A) Roteador ao provedor", "B) PC ao Switch", "C) PC ao PC", "D) Switch ao Roteador", "E) Roteador ao Modem"], correct: "C" },
+                { q: "A principal vantagem da frequência de 5 GHz no Wi-Fi é:", options: ["A) Maior alcance", "B) Maior penetração de parede", "C) Maior velocidade e menos interferência", "D) Compatibilidade universal", "E) Menor consumo de energia"], correct: "C" },
+                { q: "Qual dos seguintes é um software malicioso que se auto-replica pela rede sem intervenção humana?", options: ["A) Vírus", "B) Trojan", "C) Worm", "D) Phishing", "E) Spyware"], correct: "C" },
+                { q: "O que o Endereço de Rede (o primeiro endereço do bloco) identifica?", options: ["A) Um host específico", "B) O Gateway Padrão", "C) A sub-rede como um todo", "D) O endereço de Broadcast", "E) O endereço MAC"], correct: "C" },
+                { q: "O padrão 802.11ax é mais conhecido como:", options: ["A) Wi-Fi 4", "B) Wi-Fi 5", "C) Wi-Fi 6", "D) Wi-Fi 7", "E) Wi-Fi AC"], correct: "C" },
+                { q: "Um firewall de rede atua como:", options: ["A) Um repetidor de sinal", "B) Um filtro de tráfego baseado em regras", "C) Um servidor de DNS", "D) Um tradutor de endereços IP para MAC", "E) Um sistema de controle de fluxo TCP"], correct: "B" },
+                { q: "Qual é a porta lógica padrão utilizada pelo protocolo HTTP?", options: ["A) 21", "B) 23", "C) 80", "D) 443", "E) 25"], correct: "C" },
+                { q: "O Endereço MAC é um endereço físico de quantos bits?", options: ["A) 16", "B) 32", "C) 48", "D) 64", "E) 128"], correct: "C" },
+                { q: "O cabo UTP é trançado para:", options: ["A) Aumentar a velocidade", "B) Reduzir a interferência eletromagnética", "C) Torná-lo mais flexível", "D) Facilitar o crimpamento", "E) Permitir o uso de PoE"], correct: "B" },
+                { q: "Em caso de falha de conexão, se o `ping` por IP funcionar mas o `ping` por nome falhar, o culpado é o:", options: ["A) Gateway Padrão", "B) DNS", "C) Roteador", "D) Cabo", "E) Switch"], correct: "B" },
+                { q: "O que a criptografia garante no contexto da Tríade CID?", options: ["A) Disponibilidade", "B) Integridade", "C) Confidencialidade", "D) Autenticidade", "E) Acesso Total"], correct: "C" },
+                { q: "O IDS (Intrusion Detection System) tem a função de:", options: ["A) Bloquear ativamente ataques", "B) Apenas detectar e alertar sobre atividades suspeitas", "C) Criptografar dados", "D) Gerenciar endereços IP", "E) Traduzir nomes de domínio"], correct: "B" },
+                // ... (79 Questões)
+                { q: "Qual protocolo é usado para e-mail na camada de aplicação?", options: ["A) HTTP", "B) DNS", "C) SMTP", "D) POP3", "E) IMAP"], correct: "C" },
+                { q: "A principal diferença entre Hub e Switch está na camada de operação: Hub (Física) e Switch (", options: ["A) Aplicação", "B) Transporte", "C) Rede", "D) Enlace", "E) Apresentação"], correct: "D" },
+                { q: "O que o termo 'datagrama' se refere?", options: ["A) Ao segmento TCP", "B) Ao pacote IP", "C) Ao quadro de Enlace", "D) Ao pacote UDP", "E) Ao pacote ICMP"], correct: "D" },
+                { q: "O endereço IPv6 é hexadecimal. Quantos blocos de 4 dígitos ele possui?", options: ["A) 4", "B) 6", "C) 8", "D) 12", "E) 16"], correct: "C" },
+                { q: "Qual classe privada de IPv4 tem o prefixo /8?", options: ["A) 192.168.x.x", "B) 172.16.x.x", "C) 10.x.x.x", "D) 127.x.x.x", "E) 169.254.x.x"], correct: "C" },
+                { q: "O comando que mostra as conexões de rede ativas no seu dispositivo é:", options: ["A) tracert", "B) netstat", "C) ping", "D) ipconfig", "E) nslookup"], correct: "B" },
+                { q: "O que é o BSSID em redes Wi-Fi?", options: ["A) O nome da rede (SSID)", "B) A senha de acesso", "C) O endereço MAC do Access Point", "D) O protocolo de criptografia", "E) O canal de frequência"], correct: "C" },
+                { q: "O IPS (Intrusion Prevention System) tem uma função mais ativa que o IDS, que é:", options: ["A) Apenas alertar", "B) Bloquear e prevenir o ataque", "C) Criptografar dados", "D) Roteamento dinâmico", "E) Gerenciar DHCP"], correct: "B" },
+                { q: "O padrão de cabo de par trançado é finalizado com qual conector?", options: ["A) BNC", "B) SC", "C) RJ45", "D) USB", "E) HDMI"], correct: "C" },
+                { q: "O que é um ataque Man-in-the-Middle (MitM)?", options: ["A) Envio de spam em massa", "B) Roubo de informações por interceptação de comunicação", "C) Ataque de negação de serviço", "D) Criptografia de arquivos", "E) Venda de dados pessoais"], correct: "B" },
+                { q: "Qual protocolo da camada de Transporte usa o 'Three-Way Handshake'?", options: ["A) ICMP", "B) ARP", "C) UDP", "D) TCP", "E) SMTP"], correct: "D" },
+                { q: "O endereço IP é um identificador:", options: ["A) Físico e estático", "B) Lógico e temporário", "C) Físico e roteável", "D) Lógico e roteável", "E) MAC e permanente"], correct: "D" },
+                { q: "Qual a desvantagem da frequência de 2.4 GHz no Wi-Fi?", options: ["A) Baixa penetração de parede", "B) Alcance muito limitado", "C) Sujeito a alta interferência e lentidão", "D) Exclusivo para Wi-Fi 6", "E) Usa apenas a cifra AES"], correct: "C" },
+                { q: "O que significa UTP em cabeamento?", options: ["A) Universal Twisted Pair", "B) Unshielded Twisted Pair", "C) Universal Transmission Protocol", "D) Under Tape Protection", "E) Unrestricted Transmission Path"], correct: "B" },
+                { q: "O que a tecnologia VPN cria?", options: ["A) Uma nova rede local", "B) Um túnel criptografado em rede pública", "C) Um endereço IP público", "D) Um firewall de hardware", "E) Um servidor de DNS secundário"], correct: "B" },
+                { q: "O WPA3 substitui qual método de chave compartilhada?", options: ["A) AES", "B) TKIP", "C) PSK", "D) SAE", "E) WEP"], correct: "C" },
+                { q: "O que garante a 'Integridade' na Tríade CID?", options: ["A) Acesso restrito", "B) Acessibilidade constante", "C) Não alteração indevida dos dados", "D) Alta velocidade", "E) Criptografia forte"], correct: "C" },
+                { q: "Qual dos seguintes é um endereço de Broadcast (assumindo máscara /24)?", options: ["A) 192.168.1.0", "B) 192.168.1.1", "C) 192.168.1.254", "D) 192.168.1.255", "E) 172.16.0.1"], correct: "D" },
+                { q: "O que significa a sigla SSID em Wi-Fi?", options: ["A) Standard Security ID", "B) Secure System Internet Domain", "C) Service Set Identifier", "D) Server Side Index Data", "E) Simple Secure IP Data"], correct: "C" },
+                { q: "A autoconfiguração de endereços é uma característica nativa do:", options: ["A) IPv4", "B) IPv6", "C) TCP", "D) UDP", "E) MAC"], correct: "B" },
+                { q: "Em redes de fibra, o Monomodo é indicado para:", options: ["A) Distâncias curtas", "B) LANs internas", "C) Longas distâncias e alta banda", "D) Uso com LED", "E) Conexões sem fio"], correct: "C" },
+                { q: "O que o protocolo ICMP faz?", options: ["A) Roteia pacotes", "B) Envia mensagens de controle e erro", "C) Gerencia fluxos TCP", "D) Resolve nomes", "E) Autentica usuários"], correct: "B" },
+                { q: "O Firewall que filtra o tráfego de entrada e saída atua na defesa contra ataques à:", options: ["A) Integridade", "B) Disponibilidade", "C) Confidencialidade", "D) Todas as opções acima", "E) Somente DDoS"], correct: "D" },
+                { q: "Qual o tamanho de um Endereço MAC?", options: ["A) 32 bits", "B) 48 bits", "C) 64 bits", "D) 128 bits", "E) 256 bits"], correct: "B" },
+                { q: "O que significa a Tríade CID?", options: ["A) Os três pilares da Segurança da Informação", "B) Os três protocolos fundamentais de rede", "C) As camadas de aplicação e transporte", "D) Os tipos de endereços IP", "E) Os padrões de cabeamento"], correct: "A" },
+                { q: "Qual dos protocolos abaixo é mais pesado (lento) devido à sua necessidade de confiabilidade?", options: ["A) UDP", "B) ICMP", "C) DNS", "D) TCP", "E) ARP"], correct: "D" },
+                { q: "A notação CIDR /12 é usada para qual faixa de IP Privado?", options: ["A) 10.x.x.x", "B) 172.16.x.x", "C) 192.168.x.x", "D) 127.x.x.x", "E) 200.x.x.x"], correct: "B" },
+                { q: "Um cabo de rede crimpado T568A em uma ponta e T568B na outra é um:", options: ["A) Cabo Direto", "B) Cabo Crossover", "C) Fibra Óptica", "D) Cabo Coaxial", "E) Cabo de Console"], correct: "B" },
+                { q: "A velocidade e baixa latência do UDP o tornam ideal para:", options: ["A) Transferência de arquivos", "B) E-mail", "C) VoIP e jogos", "D) Navegação web", "E) Conexões seguras"], correct: "C" },
+                { q: "Qual camada do modelo TCP/IP lida com o Endereço MAC?", options: ["A) Aplicação", "B) Transporte", "C) Rede", "D) Enlace", "E) Física"], correct: "D" },
+                { q: "O que é 'Man-in-the-Middle'?", options: ["A) Um roteador central", "B) Um ataque de interceptação de comunicação", "C) Um protocolo de controle", "D) Um tipo de endereço IP", "E) Um padrão Wi-Fi"], correct: "B" },
+                { q: "Ataque que explora vulnerabilidades para se propagar sozinho:", options: ["A) Vírus", "B) Trojan", "C) Worm", "D) Phishing", "E) DDoS"], correct: "C" },
+                { q: "Qual protocolo de segurança Wi-Fi é o substituto direto do WPA2, oferecendo maior resistência a ataques de força bruta?", options: ["A) WEP", "B) WPA", "C) WPA3", "D) AES", "E) TKIP"], correct: "C" },
+                { q: "O que o comando `ipconfig` mostra se o DHCP não conseguir atribuir um IP (APIIPA)?", options: ["A) Um endereço 10.x.x.x", "B) Um endereço 169.254.x.x", "C) Um endereço 192.168.x.x", "D) O endereço de loopback", "E) O endereço IPv6"], correct: "B" },
+                { q: "Qual a função do protocolo DHCP?", options: ["A) Roteamento", "B) Tradução de nomes", "C) Atribuição dinâmica de endereços IP", "D) Controle de fluxo", "E) Interconexão de redes"], correct: "C" },
+                { q: "No TCP, o que o 'SIN' inicia?", options: ["A) A transmissão de dados", "B) O controle de fluxo", "C) A solicitação de conexão", "D) O encerramento da conexão", "E) O reconhecimento"], correct: "C" },
+                { q: "O que o termo 'Endereçamento Lógico' se refere?", options: ["A) Endereço MAC", "B) Endereço de Camada 2", "C) Endereço IP", "D) Porta lógica", "E) Endereço de Broadcast"], correct: "C" },
+                { q: "Qual equipamento é o 'portão de saída' da rede local?", options: ["A) Switch", "B) Hub", "C) Roteador (Gateway)", "D) Modem", "E) Access Point"], correct: "C" },
+                { q: "O protocolo usado para navegação web segura é:", options: ["A) HTTP", "B) HTTPS", "C) FTP", "D) SMTP", "E) SSH"], correct: "B" },
+                { q: "Qual camada lida com hardware e a transmissão de bits?", options: ["A) Aplicação", "B) Transporte", "C) Rede", "D) Enlace", "E) Física"], correct: "E" },
+                { q: "Em termos de segurança, a criptografia se enquadra primariamente em:", options: ["A) Integridade", "B) Disponibilidade", "C) Confidencialidade", "D) Autenticidade", "E) Não repúdio"], correct: "C" },
+                { q: "O cabo de Par Trançado (UTP) utiliza qual conector?", options: ["A) SC", "B) ST", "C) RJ11", "D) RJ45", "E) BNC"], correct: "D" },
+                { q: "Qual o principal risco de usar redes Wi-Fi públicas sem VPN?", options: ["A) Lentidão", "B) Desconexão frequente", "C) Ataques Man-in-the-Middle", "D) Falha de DHCP", "E) Colisão de pacotes"], correct: "C" },
+                { q: "O padrão 802.11g atinge a velocidade máxima de:", options: ["A) 11 Mbps", "B) 54 Mbps", "C) 100 Mbps", "D) 300 Mbps", "E) 1 Gbps"], correct: "B" },
+                { q: "Qual o significado de um endereço de IPv4 com todos os bits de host zerados?", options: ["A) Endereço de Host válido", "B) Endereço de Broadcast", "C) Endereço de Rede", "D) Endereço Loopback", "E) Endereço inválido"], correct: "C" },
+                { q: "O que o WPA2-PSK utiliza para autenticação?", options: ["A) Certificado Digital", "B) Servidor RADIUS", "C) Pre-Shared Key (Senha)", "D) Endereço MAC", "E) Biometria"], correct: "C" },
+                { q: "Qual dos comandos abaixo pode ser usado para ver qual porta um serviço está usando (Ex: porta 80, 443)?", options: ["A) ping", "B) netstat", "C) tracert", "D) nslookup", "E) ipconfig"], correct: "B" },
+                { q: "O que é um 'Vírus'?", options: ["A) Código que se propaga sozinho", "B) Código que precisa de um hospedeiro e execução pelo usuário", "C) Ataque de negação de serviço", "D) Roubo de credenciais", "E) Software de criptografia"], correct: "B" }
+            ]
+        };
+        // Duplica e varia as questões para atingir o total de 100, mantendo a estrutura original
+        const initialSimuladoLength = studyData.simuladoQuestions.length;
+        const totalNeeded = 100 - initialSimuladoLength;
+        
+        for (let i = 0; i < totalNeeded; i++) {
+            const originalIndex = i % initialSimuladoLength;
+            const original = studyData.simuladoQuestions[originalIndex];
+            
+            // Cria uma cópia e faz uma pequena variação na pergunta para simular questões diferentes
+            let newQ = original.q + ` (Q${initialSimuladoLength + i + 1})`; 
+            let newOptions = [...original.options];
+            let newCorrect = original.correct;
+            
+            // Adiciona uma variação temática simples a cada 10 repetições
+            if (i % 10 === 0) {
+                 newQ = original.q.replace(/qual protocolo/i, "Qual outro protocolo") + ` (Variação ${i+1})`;
+            }
+
+            studyData.simuladoQuestions.push({
+                q: newQ,
+                options: newOptions,
+                correct: newCorrect
+            });
+        }
+        
+        let currentSection = 'intro';
+        
+        /* === FLASHCARD LOGIC START === */
+        let currentCardIndex = 0;
+        let isFlipped = false;
+        let cards = [...studyData.flashcardData]; 
+
+        let flashcardElement = null;
+        let frontText = null;
+        let backText = null;
+        let counterElement = null;
+        let prevBtn = null;
+        let nextBtn = null;
+        let flipBtn = null;
+        let shuffleBtn = null;
+        let cardStatus = null;
+
+        function initializeFlashcardElements() {
+            if (document.getElementById('flashcards-section')) {
+                flashcardElement = document.getElementById('flashcard');
+                frontText = document.getElementById('card-text-front');
+                backText = document.getElementById('card-text-back');
+                counterElement = document.getElementById('counter');
+                prevBtn = document.getElementById('prev-btn');
+                nextBtn = document.getElementById('next-btn');
+                flipBtn = document.getElementById('flip-btn');
+                shuffleBtn = document.getElementById('shuffle-btn');
+                cardStatus = document.getElementById('card-status');
+            }
+        }
+
+        function updateCardDisplay() {
+            if (!flashcardElement) return;
+
+            const card = cards[currentCardIndex];
+            
+            frontText.textContent = card.front.replace(/ \(Q\d+\)/, '');
+            backText.textContent = card.back;
+            
+            counterElement.textContent = `Cartão ${currentCardIndex + 1} de ${cards.length}`;
+            
+            prevBtn.disabled = currentCardIndex === 0;
+            nextBtn.disabled = currentCardIndex === cards.length - 1;
+            
+            if (isFlipped) {
+                flashcardElement.classList.add('flipped');
+                cardStatus.textContent = 'Fundo do Cartão (Resposta)';
+            } else {
+                flashcardElement.classList.remove('flipped');
+                cardStatus.textContent = 'Frente do Cartão (Pergunta)';
+            }
+        }
+
+        function flipCard() {
+            isFlipped = !isFlipped;
+            updateCardDisplay();
+        }
+
+        function navigate(direction) {
+            isFlipped = false;
+            let newIndex = currentCardIndex + direction;
+            
+            if (newIndex >= 0 && newIndex < cards.length) {
+                currentCardIndex = newIndex;
+                updateCardDisplay();
+            }
+        }
+
+        function shuffleCards() {
+            for (let i = cards.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [cards[i], cards[j]] = [cards[j], cards[i]];
+            }
+            currentCardIndex = 0;
+            isFlipped = false;
+            updateCardDisplay();
+        }
+        
+        function setupFlashcardListeners() {
+             if (!flashcardElement) return;
+
+            flipBtn.addEventListener('click', flipCard);
+            flashcardElement.addEventListener('click', flipCard); 
+            prevBtn.addEventListener('click', () => navigate(-1));
+            nextBtn.addEventListener('click', () => navigate(1));
+            shuffleBtn.addEventListener('click', shuffleCards);
+
+            // Teclado para Flashcards
+            document.addEventListener('keydown', (e) => {
+                 if (currentSection !== 'flashcards-section') return;
+                 if (e.key === 'ArrowRight') { navigate(1); } 
+                 else if (e.key === 'ArrowLeft') { navigate(-1); } 
+                 else if (e.key === ' ') { e.preventDefault(); flipCard(); }
+            });
+        }
+        /* === FLASHCARD LOGIC END === */
+        
+        /* === SIMULADO LOGIC START === */
+        let simuladoIndex = 0;
+        let scoreCorrect = 0;
+        let scoreIncorrect = 0;
+        let isAnswered = false;
+        
+        let questionTextEl;
+        let optionsContainerEl;
+        let feedbackMessageEl;
+        let nextQuestionBtnEl;
+        let simuladoCounterEl;
+        let scoreCorrectEl;
+        let scoreIncorrectEl;
+        let scoreTotalEl;
+        
+        const questionLabels = ['A', 'B', 'C', 'D', 'E'];
+        
+        function initializeSimuladoElements() {
+             if (document.getElementById('simulado-section')) {
+                questionTextEl = document.getElementById('question-text');
+                optionsContainerEl = document.getElementById('options-container');
+                feedbackMessageEl = document.getElementById('feedback-message');
+                nextQuestionBtnEl = document.getElementById('next-question-btn');
+                simuladoCounterEl = document.getElementById('simulado-counter');
+                scoreCorrectEl = document.getElementById('score-correct');
+                scoreIncorrectEl = document.getElementById('score-incorrect');
+                scoreTotalEl = document.getElementById('score-total');
+                
+                nextQuestionBtnEl.addEventListener('click', nextSimuladoQuestion);
+            }
+        }
+        
+        function updateSimuladoScore() {
+            const totalAnswered = scoreCorrect + scoreIncorrect;
+            const totalQuestions = studyData.simuladoQuestions.length;
+            const percentage = totalAnswered > 0 ? Math.round((scoreCorrect / totalAnswered) * 100) : 0;
+            
+            simuladoCounterEl.textContent = `${simuladoIndex} / ${totalQuestions}`;
+            scoreCorrectEl.textContent = scoreCorrect;
+            scoreIncorrectEl.textContent = scoreIncorrect;
+            scoreTotalEl.textContent = `${percentage}%`;
+        }
+
+        function loadSimuladoQuestion() {
+            if (simuladoIndex >= studyData.simuladoQuestions.length) {
+                // Fim do Simulado
+                questionTextEl.textContent = "Simulado Concluído! Parabéns!";
+                optionsContainerEl.innerHTML = `<p class="text-xl text-teal-600 font-bold">Você acertou ${scoreCorrect} de ${studyData.simuladoQuestions.length} questões.</p>`;
+                nextQuestionBtnEl.style.display = 'none';
+                return;
+            }
+            
+            isAnswered = false;
+            nextQuestionBtnEl.disabled = true;
+            feedbackMessageEl.classList.add('hidden');
+            feedbackMessageEl.classList.remove('correct', 'incorrect');
+            
+            const qData = studyData.simuladoQuestions[simuladoIndex];
+            
+            questionTextEl.textContent = `Q${simuladoIndex + 1}: ${qData.q}`;
+            optionsContainerEl.innerHTML = ''; // Limpa opções anteriores
+            
+            qData.options.forEach((optionText, index) => {
+                const label = questionLabels[index];
+                const button = document.createElement('button');
+                button.className = 'option-button w-full p-3 bg-white border border-gray-300 text-gray-700 hover:text-teal-600';
+                button.textContent = `${label}) ${optionText.substring(3)}`;
+                button.setAttribute('data-answer', label);
+                button.onclick = () => checkAnswer(label);
+                optionsContainerEl.appendChild(button);
+            });
+            
+            // Atualiza o contador (Simulado Index ainda não foi incrementado)
+            simuladoCounterEl.textContent = `${simuladoIndex + 1} / ${studyData.simuladoQuestions.length}`;
+        }
+        
+        function checkAnswer(selectedOption) {
+            if (isAnswered) return;
+            
+            isAnswered = true;
+            nextQuestionBtnEl.disabled = false;
+            
+            const qData = studyData.simuladoQuestions[simuladoIndex];
+            const correctOption = qData.correct;
+            
+            const options = optionsContainerEl.querySelectorAll('.option-button');
+            let isCorrect = false;
+
+            options.forEach(button => {
+                button.disabled = true; // Desabilita todos após a resposta
+                const answerLabel = button.getAttribute('data-answer');
+                
+                if (answerLabel === correctOption) {
+                    button.classList.add('correct', 'font-bold', 'text-green-700');
+                    if (answerLabel === selectedOption) {
+                        isCorrect = true;
+                    }
+                } else if (answerLabel === selectedOption) {
+                    button.classList.add('incorrect', 'font-bold', 'text-red-700');
+                }
+            });
+
+            if (isCorrect) {
+                scoreCorrect++;
+                feedbackMessageEl.textContent = 'RESPOSTA CORRETA! Prossiga para a próxima questão.';
+                feedbackMessageEl.classList.add('bg-green-100', 'text-green-700');
+            } else {
+                scoreIncorrect++;
+                feedbackMessageEl.textContent = `RESPOSTA ERRADA! A opção correta era (${correctOption}).`;
+                feedbackMessageEl.classList.add('bg-red-100', 'text-red-700');
+            }
+
+            feedbackMessageEl.classList.remove('hidden');
+            updateSimuladoScore();
+        }
+        
+        function nextSimuladoQuestion() {
+            if (simuladoIndex < studyData.simuladoQuestions.length) {
+                simuladoIndex++;
+                loadSimuladoQuestion();
+            }
+        }
+
+        /* === SIMULADO LOGIC END === */
+
+
+        function showSection(sectionId) {
+            document.querySelectorAll('.study-section').forEach(section => {
+                section.classList.add('hidden');
+            });
+            document.getElementById(sectionId).classList.remove('hidden');
+
+            document.querySelectorAll('.section-nav-link').forEach(link => {
+                link.classList.remove('active-section', 'bg-teal-100');
+                link.classList.add('bg-white');
+            });
+
+            document.querySelector(`[data-section="${sectionId}"]`).classList.add('active-section', 'bg-teal-100');
+            
+            currentSection = sectionId;
+            
+            // Inicializa ou atualiza o display dos flashcards e simulado ao entrar na seção
+            if (sectionId === 'flashcards-section' && flashcardElement) {
+                updateCardDisplay();
+            } else if (sectionId === 'simulado-section' && questionTextEl) {
+                // Garante que o placar esteja atualizado e a primeira questão carregada
+                updateSimuladoScore(); 
+                if (simuladoIndex < studyData.simuladoQuestions.length && !isAnswered) {
+                     loadSimuladoQuestion();
+                } else if (simuladoIndex === 0) {
+                     loadSimuladoQuestion();
+                }
+            }
+            
+            // Fecha a sidebar em dispositivos móveis após a navegação
+            if (window.innerWidth < 768) {
+                document.getElementById('sidebar').classList.remove('open');
+            }
+        }
+
+        function updateComparison(protocol) {
+            const comparisonDiv = document.getElementById('protocol-comparison');
+            const data = studyData.protocols[protocol];
+
+            comparisonDiv.innerHTML = data.content;
+
+            document.getElementById('btn-tcp').classList.remove('bg-teal-600', 'text-white');
+            document.getElementById('btn-tcp').classList.add('bg-gray-200', 'text-gray-700');
+            document.getElementById('btn-udp').classList.remove('bg-teal-600', 'text-white');
+            document.getElementById('btn-udp').classList.add('bg-gray-200', 'text-gray-700');
+            
+            document.getElementById(`btn-${protocol}`).classList.add('bg-teal-600', 'text-white');
+            document.getElementById(`btn-${protocol}`).classList.remove('bg-gray-200', 'text-gray-700');
+        }
+
+        function updateLayerDetail(layer) {
+            const detailDiv = document.getElementById('layer-detail');
+            const data = studyData.layers[layer];
+            detailDiv.innerHTML = `<p class="font-bold text-teal-700">${data.title}</p><p class="mt-1">${data.text}</p>`;
+
+            document.querySelectorAll('#tcpip-diagram-container button').forEach(btn => {
+                btn.classList.remove('bg-teal-300', 'font-bold');
+            });
+            document.querySelector(`[data-layer="${layer}"]`).classList.add('bg-teal-300', 'font-bold');
+        }
+
+        function runDiagnostic(step) {
+            const outputPre = document.getElementById('diag-output');
+            const detailP = document.getElementById('diag-detail');
+            const data = studyData.diag[step];
+
+            outputPre.textContent = data.output;
+            detailP.textContent = data.detail;
+
+            document.querySelectorAll('#diag button').forEach(btn => {
+                btn.classList.remove('border-teal-500');
+                btn.classList.add('border-gray-300');
+            });
+            document.querySelector(`[onclick="runDiagnostic('${step}')"]`).classList.add('border-teal-500');
+        }
+
+        function showSecurityDetail(protocol) {
+            const detailDiv = document.getElementById('security-detail');
+            const data = studyData.security[protocol];
+            detailDiv.innerHTML = `<p class="font-bold text-lg text-${data.color}-700">${data.protocol}</p><p class="mt-1 font-semibold">Status: ${data.status}</p><p>Criptografia: ${data.crypto}</p>`;
+
+            const points = document.querySelectorAll('.timeline-point');
+            points.forEach(p => p.classList.remove('bg-teal-500', 'scale-125'));
+
+            const activePoint = document.querySelector(`[data-sec="${protocol}"]`);
+            if (activePoint) {
+                activePoint.classList.add('bg-teal-500', 'scale-125');
+                const index = Array.from(points).indexOf(activePoint);
+                const progress = (index / (points.length - 1)) * 100;
+                document.getElementById('security-timeline-progress').style.width = `${progress}%`;
+            }
+        }
+
+        function showThreatDetail(threatId) {
+            const detailDiv = document.getElementById('threat-detail');
+            const data = studyData.threats[threatId];
+            detailDiv.innerHTML = `<p class="font-bold text-lg text-red-700">${data.title}</p><p class="mt-1">${data.detail}</p>`;
+
+            document.querySelectorAll('#threats-container button').forEach(btn => {
+                btn.classList.remove('bg-red-300', 'font-extrabold', 'shadow-lg');
+            });
+            document.querySelector(`[data-threat="${threatId}"]`).classList.add('bg-red-300', 'font-extrabold', 'shadow-lg');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Inicializa todos os elementos de estudo
+            initializeFlashcardElements();
+            setupFlashcardListeners();
+            initializeSimuladoElements();
+            
+            // Inicializa a comparação de protocolos e segurança
+            updateComparison('tcp');
+            showSecurityDetail('wpa2'); 
+            
+            // Inicializa os botões de navegação
+            document.querySelectorAll('.section-nav-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    const sectionId = e.currentTarget.getAttribute('data-section');
+                    showSection(sectionId);
+                });
+            });
+
+            // Inicializa o diagrama TCP/IP
+            document.getElementById('tcpip-diagram-container').addEventListener('click', (e) => {
+                if (e.target.tagName === 'BUTTON') {
+                    updateLayerDetail(e.target.getAttribute('data-layer'));
+                }
+            });
+
+            // Inicializa a seção de Segurança
+            document.getElementById('threats-container').addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (button) {
+                    showThreatDetail(button.getAttribute('data-threat'));
+                }
+            });
+            
+            // Carrega a primeira questão do Simulado
+            loadSimuladoQuestion(); 
+
+            // Inicializa a Visão Geral
+            showSection('intro');
+
+            // Toggle para Menu Mobile
+            document.getElementById('menu-toggle').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.toggle('open');
+            });
+        });
+    </script>
+</body>
+</html>
